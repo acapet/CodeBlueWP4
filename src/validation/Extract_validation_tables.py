@@ -33,6 +33,8 @@ from vertical_handling import (
     vertical_input_names,
 )
 
+from irregular_grid_handling import interpolate_irregular
+
 
 def _utc_naive_datetime(values):
     """Normalize timestamps to UTC-naive values for model-time matching.
@@ -45,6 +47,8 @@ def _utc_naive_datetime(values):
     if isinstance(converted, pd.Series):
         return converted.dt.tz_localize(None)
     return converted.tz_localize(None)
+
+
 
 # Deal with arguments
 parser = argparse.ArgumentParser(
@@ -74,6 +78,8 @@ write_match_diagnostics = args.match_diagnostics
 with open("../modelspecifics/%s.yml"%modelid) as f:
     cfg = yaml.safe_load(f)
 
+# grid type (default value = True):
+is_regular = cfg['grid'].get('regular', True)
 # Loading Model data    
 modelfile = cfg["files"]["pattern"].format(year=modyear)
 xmod = xr.open_dataset(modelfile)
@@ -128,7 +134,8 @@ model_time_max = model_times.max()
 # This should contain the full list of validation variables
 #TODO: interface with validation.csv .. if needed
 
-vars = ["oxy", "nox", "nh4", "po4", "sio", "chl", "temp", "sal", "talk",'ph','sec']
+#vars = ["oxy", "nox", "nh4", "po4", "sio", "chl", "temp", "sal", "talk",'ph','sec']
+vars = list(cfg["variables"].keys())
 match_summary_rows = []
 
 for var in vars:
@@ -252,7 +259,20 @@ for var in vars:
 
     if not dwork.empty:
         # First horizontal/time interpolation, to get vertical columns.
-        tmp = xmodv.interp({lon_dim:lons, lat_dim:lats, time_dim:times})
+
+        if is_regular:
+            tmp = xmodv.interp({lon_dim:lons, lat_dim:lats, time_dim:times})
+        else:
+            tmp = interpolate_irregular(
+                    ds=xmodv,
+                    grid_lat=lat_dim,
+                    grid_lon=lon_dim,
+                    grid_time=time_dim,
+                    lon=lons,
+                    lat=lats,
+                    times=times
+                    )
+
 
         z_center, z_interface, model_bottom_depth, wet_profile = (
             prepare_vertical_coordinates(tmp, vertical_cfg, lev_dim)
@@ -279,7 +299,9 @@ for var in vars:
 
         # Compute the model result and its diagnostic masks in the same graph.
         computed = diagnostics.assign(mod=result).compute()
+
         dflt.loc[dwork.index, "mod"] = computed["mod"].values
+
 
     if write_match_diagnostics:
         audit = dyear.copy()

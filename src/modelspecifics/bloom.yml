@@ -1,0 +1,96 @@
+# Ajust your model name
+model:
+  name: BLOOM 
+  
+# Ajust your paths
+files:
+  pattern: "/scale/project/ifremer-dyneco-codeblue/DATA/VALID/test_2013.nc" # Model output
+  insitudatadir: "/scale/project/ifremer-dyneco-codeblue/VALIDATION/OBS_DATA/"      # ICES data for VALID
+  stations: "/home/mbelhare/CROCO_PROJECT/CODEBLUE/CodeBlueWP4/src/stations/stations.csv"                      # List for STATION
+  outdir: "/scale/project/ifremer-dyneco-codeblue/VALIDATION/OUTPUTS_2/" # Final tabular validations tables
+
+# grid type
+
+grid:
+    regular: False # True if the grid is regular and False otherwise (e.g. curvilinear)
+
+# Ajust your model's coordinate names
+coordinates:
+  time: time_counter
+  lon: nav_lon_zoom_1_T
+  lat: nav_lat_zoom_1_T
+  vertical: s_rho
+
+# GETM native vertical-coordinate mapping. Layer thickness h reconstructs
+# instantaneous positive-down physical depths. GETM layers are stored from
+# bottom to surface, and index 0 is inactive padding.
+vertical_coordinate:
+  method: existing_z
+  depth_variable: depth
+  thickness_variable: s_rho
+  native_order: bottom_to_surface
+  positive: up
+  reference: instantaneous_surface
+  observation_reference: instantaneous_surface
+  outside_column: missing
+  missing_values:
+    - 1.0e+20
+
+
+# Ajust your model's variable names and (if necessary) the assoctiated conversion factor
+#derived_variables:
+#  chl:
+#    expression: "chlsc + chlnsc"
+#  sec:
+#    expression: "1 / parattcoef"
+#  z:
+#    expression: " lev * depth "
+
+variables:
+  oxy: #[ml/l]
+    model_name: dissolved_oxygen
+    conversion: 7.0e-1  # from mg/l to ml/l
+
+  nox: #[µmol/l]
+    model_name: nitrate
+    conversion: 1
+
+  nh4: #[µmol/l]
+    model_name: ammonium
+    conversion: 1
+
+      #  chl: #[µg/l]
+      #model_name: chl
+      #conversion: 1
+
+  po4: #[µmol/l]
+    model_name: dissolved_phosphate
+    conversion: 1
+
+  sio: #[µmol/l]
+    model_name: dissolved_silicate
+    conversion: 1
+    
+  temp: #[°C]
+    model_name: temp
+    conversion: 1
+    
+  sal: #[-]
+    model_name: salt
+    conversion: 1
+
+      #  ph: #[-] 
+      #model_name: pH
+      #conversion: 1
+    
+      #talk: #[mEq/l]
+      #model_name: alk
+      #conversion: 1
+
+      #  sec: #[m]
+      #model_name: sec
+      #conversion: 1
+
+  
+    
+  
