@@ -309,7 +309,7 @@ for var in vars:
                     )
 
 
-        if lev_dim in tmp.squeeze().dims:
+        if lev_dim in tmp[mvar].dims:
             z_center, z_interface, model_bottom_depth, wet_profile = (
                 prepare_vertical_coordinates(tmp, vertical_cfg, lev_dim)
             )
