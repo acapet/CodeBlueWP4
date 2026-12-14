@@ -9,6 +9,10 @@ files:
   stations: "~/CodeBlueWP4/src/stations/stations.csv"                      # List for STATION
   outdir: "/ec/res4/hpcperm/cvao/BGC/OUTPUTS/nos5/" # Final tabular validations tables
 
+# grid type
+grid:
+    regular: True # True if the grid is regular and False otherwise (e.g. curvilinear)
+
 # Ajust your model's coordinate names
 coordinates:
   time: time
