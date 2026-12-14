@@ -4,15 +4,17 @@ channels:
   - conda-forge
 
 dependencies:
-  - python=3.11
+  - python=3.12
   - numpy
   - numba
   - pandas
   - xarray
   - dask
   - scipy
+  - zarr
   - netcdf4
   - pyarrow
+  - bottleneck>=1.5.0
   - pyyaml
   - matplotlib
   - cartopy
@@ -20,5 +22,9 @@ dependencies:
   - folium
   - seaborn
   - jupyterlab
-  - XGCM
-  
+  - xgcm
+  - esmpy
+  - xesmf
+  - pip
+  - pip:
+      - parquet-cli
