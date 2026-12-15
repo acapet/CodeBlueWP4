@@ -36,7 +36,11 @@ from generic.vertical_handling import (
     observation_match_diagnostics,
     prepare_vertical_coordinates,
     vertical_input_names,
+    vertical_mean,
+    vertical_integral,
 )
+
+from generic.irregular_grid_handling import interpolate_irregular
 
 def _utc_naive_datetime(values):
     """Normalize timestamps to UTC-naive values for model-time matching.
@@ -74,6 +78,38 @@ scenario = args.scenario
 verbose  = args.verbose
 
 MAX_STATION_DISTANCE_KM = 5
+
+def get_geometry():
+    if not geometry:
+        masked = mask_vertical_inputs(xsta, vertical_cfg)     # was xmod
+        zc, zi, bottom, wet = prepare_vertical_coordinates(masked, vertical_cfg, lev_dim)
+        geometry.update(z_center=zc, z_interface=zi, bottom=bottom, wet=wet)
+    return geometry
+        
+def vmean(var, zmin, zmax):
+    g = get_geometry()
+    return vertical_mean(var, g["z_center"], g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
+
+def vint(var, zmin, zmax):
+    g = get_geometry()
+    return vertical_integral(var, g["z_center"], g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
+
+def vmean_bot(var, height):
+    """Mean over the lowest `height` metres of the water column."""
+    g = get_geometry()
+    zb = g["bottom"]
+    return vertical_mean(var, g["z_center"], g["z_interface"], lev_dim,
+                         zb - height, zb).where(g["wet"])
+
+def vint_all(var):
+    g = get_geometry()
+    return vertical_integral(var, g["z_center"], g["z_interface"], lev_dim,
+                             0, g["bottom"]).where(g["wet"])
+
+def vmean_all(var):
+    g = get_geometry()
+    return vertical_mean(var, g["z_center"], g["z_interface"], lev_dim,
+                         0, g["bottom"]).where(g["wet"])
 
 
 def nearest_grid_point(lon, lat, station_lon, station_lat):
@@ -149,7 +185,21 @@ time_dim = cfg["coordinates"]["time"]
 lat_dim = cfg["coordinates"]["lat"]
 lon_dim = cfg["coordinates"]["lon"]
 lev_dim = cfg["coordinates"]["vertical"]
-#dep_dim = cfg["coordinates"]["dep"]
+
+# Vertical configuration
+vertical_cfg = cfg.get(
+    "vertical_coordinate",
+    {
+        "method": "existing_z",
+        "z_variable": "z",
+        "positive": "down",
+        "reference": "instantaneous_surface",
+        "observation_reference": "instantaneous_surface",
+        "outside_column": "missing",
+    },
+)
+
+geometry = {}          # filled on first use
 
 # Get model extent
 model_lon_min = float(xmod[lon_dim].min())
@@ -298,21 +348,24 @@ if ovars:
 xsta.attrs.update(xmod.attrs)
 
 if verbose: print("Extraction done, %.0f s" % (_time.time() - t_ref))
-    
-namespace = {name: xsta[name] for name in xsta.variables}
 
 for newvar, spec in cfg.get("derived_variables", {}).items():
+    namespace = {**dict(xsta.data_vars), **dict(xsta.coords), "np": np, "xr": xr,
+             "vmean": vmean, "vint": vint, "vmean_bot": vmean_bot,
+             "vint_all": vint_all, "vmean_all": vmean_all}
+    if verbose: print(f"  Computing {newvar} as: {spec['expression']}")
+    xsta[newvar] = eval(spec["expression"], {"__builtins__": {}}, namespace)
 
-    if verbose:
-        print(f"  Computing {newvar} as:")
-    expr = spec["expression"]
-
-    if verbose:
-        print(f"    {expr}")
-    xsta[newvar] = eval(expr, {"__builtins__": {}}, namespace)
-
-    # make newly derived variable available to subsequent expressions
-    namespace[newvar] = xsta[newvar]
+#namespace = {name: xsta[name] for name in xsta.variables}
+#for newvar, spec in cfg.get("derived_variables", {}).items():
+#    if verbose:
+#        print(f"  Computing {newvar} as:")
+#    expr = spec["expression"]
+#    if verbose:
+#        print(f"    {expr}")
+#    xsta[newvar] = eval(expr, {"__builtins__": {}}, namespace)
+#    # make newly derived variable available to subsequent expressions
+#    namespace[newvar] = xsta[newvar]
 
 
 # Prepare output directory
