@@ -8,10 +8,16 @@ set -euo pipefail
 
 MOD=coherens
 YEAR=2011
+SCENARIO=BASE
 
 module load conda
 source "$(conda info --base)/etc/profile.d/conda.sh"
 conda activate codeblueWP4
 
-python3 Extract_daily2D.py -v $MOD $YEAR 
+# FOR DAILY
+#python3 Extract_2Dlayers.py -v $MOD $YEAR $SCENARIO
+
+# FOR MONTHLY
+python3 Extract_2Dlayers.py -v $MOD $YEAR $SCENARIO --freq monthly
+
 
