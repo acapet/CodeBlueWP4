@@ -37,7 +37,6 @@ vertical_coordinate:
     - -9998.0
     - -9999.0
 
-
 # Ajust your model's variable names and (if necessary) the assoctiated conversion factor
 derived_variables:
   z:
@@ -48,10 +47,8 @@ derived_variables:
     expression: "vmean(parattcoef,0,10)"
   zeu:
     expression: "1 / kpar10"
-#  sec:
-#    expression: "  zeu / 3.5 "
 #  gz:
-#    expression: " np.exp(-2*zeu*parattcoef)"
+#    expression: " np.exp(-2 * zeu * parattcoef )"
 #  chlsat_1:
 #    expression: " chl * gz "
 #  chlsat:
@@ -186,6 +183,229 @@ daily2D_variables:
       units: "1"
       depth_range: "0-10 m above seabed"
       depth_operation: "mean"
+
+
+# ---------------------------------------------------------------------------
+# Monthly 2D layers. Layers are evaluated at the model's native resolution,
+# then aggregated in time (time_operation: mean unless stated in attrs).
+# Salinity is practical salinity (psu), dimensionless in CF -> units "1".
+# ---------------------------------------------------------------------------
+monthly2D_variables:
+  # ---- Physics ------------------------------------------------------------
+  M1:
+    expression: "vmean(sal, 0, 10)"
+    attrs:
+      long_name: "Surface salinity"
+      standard_name: sea_water_practical_salinity
+      units: "1"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+  M2:
+    expression: "vmean_all(sal)"
+    attrs:
+      long_name: "Depth-averaged salinity"
+      standard_name: sea_water_practical_salinity
+      units: "1"
+      depth_range: "whole water column"
+      depth_operation: "mean"
+  M3:
+    expression: "vmean_bot(sal, 10)"
+    attrs:
+      long_name: "Bottom salinity"
+      standard_name: sea_water_practical_salinity
+      units: "1"
+      depth_range: "0-10 m above seabed"
+      depth_operation: "mean"
+  M4:
+    expression: "vmean(temp, 0, 10)"
+    attrs:
+      long_name: "Surface temperature"
+      standard_name: sea_water_temperature
+      units: "degree_Celsius"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+  M5:
+    expression: "vmean_all(temp)"
+    attrs:
+      long_name: "Depth-averaged temperature"
+      standard_name: sea_water_temperature
+      units: "degree_Celsius"
+      depth_range: "whole water column"
+      depth_operation: "mean"
+  M6:
+    expression: "vmean_bot(temp, 10)"
+    attrs:
+      long_name: "Bottom temperature"
+      standard_name: sea_water_temperature
+      units: "degree_Celsius"
+      depth_range: "0-10 m above seabed"
+      depth_operation: "mean"
+  # ---- Nutrients and chlorophyll (surface) ---------------------------------
+  M10:
+    expression: "1000 * vmean(no3 + nh4, 0, 10)"
+    attrs:
+      long_name: "Surface dissolved inorganic nitrogen (nitrate + ammonium)"
+      standard_name: mole_concentration_of_dissolved_inorganic_nitrogen_in_sea_water
+      units: "mmol m-3"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+  M11:
+    expression: "1000 * vmean(po4, 0, 10)"
+    attrs:
+      long_name: "Surface dissolved inorganic phosphorus (phosphate)"
+      standard_name: mole_concentration_of_dissolved_inorganic_phosphorus_in_sea_water
+      units: "mmol m-3"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+  M12:
+    expression: "1000 * vmean(sio, 0, 10)"
+    attrs:
+      long_name: "Surface dissolved silicate"
+      standard_name: mole_concentration_of_silicate_in_sea_water
+      units: "mmol m-3"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+  M15:
+    expression: "vmean(chl, 0, 10)"
+    attrs:
+      long_name: "Surface chlorophyll-a concentration"
+      standard_name: mass_concentration_of_chlorophyll_a_in_sea_water
+      units: "mg m-3"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+
+  # ---- Oxygen, optics ------------------------------------------------------
+  M26:
+    expression: "1000 * vmean_bot(o2, 10)"
+    attrs:
+      long_name: "Near-bottom dissolved oxygen concentration"
+      standard_name: mole_concentration_of_dissolved_molecular_oxygen_in_sea_water
+      units: "mmol m-3"
+      depth_range: "0-10 m above seabed"
+      depth_operation: "mean"
+  M29:
+    expression: "zeu / 3.5"
+    attrs:
+      long_name: "Secchi depth"
+      standard_name: secchi_depth_of_sea_water
+      units: "m"
+      comment: "Computed as euphotic depth / 3.5 (see D4.1)."
+
+  # ---- Carbonate system (alk in mEq/l = mol m-3) ----------------------------
+  M31:
+    expression: "vmean(pH, 0, 10)"
+    attrs:
+      long_name: "Surface pH (total scale)"
+      standard_name: sea_water_ph_reported_on_total_scale
+      units: "1"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+  M33:
+    expression: "vmean(alk, 0, 10)"
+    attrs:
+      long_name: "Surface total alkalinity"
+      standard_name: sea_water_alkalinity_expressed_as_mole_equivalent
+      units: "mol m-3"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+  M34:
+    expression: "vmean_bot(pH, 10)"
+    attrs:
+      long_name: "Bottom pH (total scale)"
+      standard_name: sea_water_ph_reported_on_total_scale
+      units: "1"
+      depth_range: "0-10 m above seabed"
+      depth_operation: "mean"
+  M36:
+    expression: "vmean_bot(alk, 10)"
+    attrs:
+      long_name: "Bottom total alkalinity"
+      standard_name: sea_water_alkalinity_expressed_as_mole_equivalent
+      units: "mol m-3"
+      depth_range: "0-10 m above seabed"
+      depth_operation: "mean"
+
+  # =========================================================================
+  # NEED A DEDICATED FUNCTION (definitions in D4.1); no CF names for PEA
+  # =========================================================================
+  #  M7:
+  #    expression: "pea_thermal(temp, sal)"
+  #    attrs:
+  #      long_name: "Potential energy anomaly, thermal component"
+  #      units: "J m-3"
+  #  M8:
+  #    expression: "pea_haline(temp, sal)"
+  #    attrs:
+  #      long_name: "Potential energy anomaly, haline component"
+  #      units: "J m-3"
+  #  M9:
+  #    expression: "mixed_layer_depth(temp, sal)"
+  #    attrs:
+  #      long_name: "Mixed layer depth"
+  #      standard_name: ocean_mixed_layer_thickness_defined_by_sigma_t   # or ..._defined_by_temperature, per D4.1
+  #      units: "m"
+
+  # =========================================================================
+  # NEED MODEL-SPECIFIC VARIABLES: replace <...> by the model's variable names
+  # (define sums such as total N or total phytoplankton C in derived_variables).
+  # Factors assume mol m-3 in the model, as for nutrients; adjust per model.
+  # No CF standard name exists for the depth-integrated stocks (M16-M19), nor
+  # for total N / total P, pelagic respiration or the benthic fluxes.
+  # =========================================================================
+  #  M13:
+  #    expression: "1000 * vmean(<totn>, 0, 10)"
+  #    attrs: {long_name: "Surface total nitrogen", units: "mmol m-3", depth_range: "0-10 m below surface", depth_operation: "mean"}
+  #  M14:
+  #    expression: "1000 * vmean(<totp>, 0, 10)"
+  #    attrs: {long_name: "Surface total phosphorus", units: "mmol m-3", depth_range: "0-10 m below surface", depth_operation: "mean"}
+  #  M16:
+  #    expression: "1000 * vint_all(<phyc>)"
+  #    attrs: {long_name: "Total phytoplankton biomass", units: "mmol m-2", depth_range: "whole water column", depth_operation: "integral"}
+  #  M16a:      # one entry per PFT
+  #    expression: "1000 * vint_all(<phy1c>)"
+  #    attrs: {long_name: "Phytoplankton type 1 biomass", units: "mmol m-2", depth_range: "whole water column", depth_operation: "integral"}
+  #  M17:
+  #    expression: "1000 * vint_all(<zooc>)"
+  #    attrs: {long_name: "Total zooplankton biomass", units: "mmol m-2", depth_range: "whole water column", depth_operation: "integral"}
+  #  M18:
+  #    expression: "1000 * vint_all(<detoc>)"
+  #    attrs: {long_name: "Pelagic detrital organic carbon", units: "mmol m-2", depth_range: "whole water column", depth_operation: "integral"}
+  #  M19:
+  #    expression: "1000 * vint_all(<dic>)"
+  #    attrs: {long_name: "Dissolved inorganic carbon, depth-integrated", units: "mmol m-2", depth_range: "whole water column", depth_operation: "integral"}
+  #  M20:
+  #    expression: "1000 * <benthic_oc>"
+  #    attrs: {long_name: "Benthic detrital organic carbon", standard_name: mole_content_of_organic_carbon_in_sea_floor_sediment, units: "mmol m-2", depth_range: "benthic layer"}   # standard name if this is sediment content
+  #  M21:
+  #    expression: "1000 * vint_all(<npp>)"    # x86400 if the model rate is per second
+  #    attrs: {long_name: "Net primary production", standard_name: net_primary_mole_productivity_of_biomass_expressed_as_carbon_by_phytoplankton, units: "mmol m-2 d-1", depth_range: "whole water column", depth_operation: "integral"}
+  #  M22:
+  #    expression: "1000 * vint_all(<resp>)"
+  #    attrs: {long_name: "Pelagic respiration", units: "mmol m-2 d-1", depth_range: "whole water column", depth_operation: "integral"}
+  #  M23:
+  #    expression: "1000 * <benthic_c_flux_part>"
+  #    attrs: {long_name: "Benthic carbon flux (particulate)", units: "mmol m-2 d-1", depth_range: "benthic interface"}
+  #  M24:
+  #    expression: "1000 * <benthic_c_flux_diss>"
+  #    attrs: {long_name: "Benthic carbon flux (dissolved)", units: "mmol m-2 d-1", depth_range: "benthic interface"}
+  #  M25:
+  #    expression: "1000 * <air_sea_co2_flux>"
+  #    attrs: {long_name: "Air-sea CO2 flux", standard_name: surface_downward_mole_flux_of_carbon_dioxide, units: "mmol m-2 d-1", depth_range: "surface interface", comment: "Positive = ocean uptake (check the model's sign convention)."}
+  #  M27:
+  #    expression: "1000 * <benthic_o2_flux>"
+  #    attrs: {long_name: "Benthic oxygen flux", units: "mmol m-2 d-1", depth_range: "benthic interface"}
+  #  M28:
+  #    expression: "1000 * <air_sea_o2_flux>"
+  #    attrs: {long_name: "Air-sea oxygen flux", standard_name: surface_downward_mole_flux_of_molecular_oxygen, units: "mmol m-2 d-1", depth_range: "surface interface", comment: "Positive = ocean uptake (check the model's sign convention)."}
+  #  M30:
+  #    expression: "vmean_all(<spm>)"      # see note: table says "integrated" but units are mg/l
+  #    attrs: {long_name: "Suspended particulate matter", standard_name: mass_concentration_of_suspended_matter_in_sea_water, units: "mg l-1", depth_range: "whole water column", depth_operation: "mean"}   # CF canonical units are kg m-3; mg l-1 is equivalent to g m-3
+  #  M32:
+  #    expression: "vmean(<dic>, 0, 10)"
+  #    attrs: {long_name: "Surface dissolved inorganic carbon", standard_name: mole_concentration_of_dissolved_inorganic_carbon_in_sea_water, units: "mol m-3", depth_range: "0-10 m below surface", depth_operation: "mean"}
+  #  M35:
+  #    expression: "vmean_bot(<dic>, 10)"
+  #    attrs: {long_name: "Bottom dissolved inorganic carbon", standard_name: mole_concentration_of_dissolved_inorganic_carbon_in_sea_water, units: "mol m-3", depth_range: "0-10 m above seabed", depth_operation: "mean"}
 
 global_attributes:
   institution: "ECOMOD, Royal Belgian Institute of Natural Sciences (RBINS)"
