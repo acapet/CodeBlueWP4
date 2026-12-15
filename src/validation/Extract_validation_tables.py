@@ -63,11 +63,11 @@ def get_geometry():
         
 def vmean(var, zmin, zmax):
     g = get_geometry()
-    return vertical_mean(var, g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
+    return vertical_mean(var, g["z_center"], g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
 
 def vint(var, zmin, zmax):
     g = get_geometry()
-    return vertical_integral(var, g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
+    return vertical_integral(var, g["z_center"], g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
 
 # Deal with arguments
 parser = argparse.ArgumentParser(
@@ -127,27 +127,6 @@ xmod = xr.open_dataset(modelfile)
 
 if verbose: print("Read model file") 
 
-# Compute composite variables ###
-#for newvar, spec in cfg.get("derived_variables", {}).items():
-#    if verbose : print("  Computing %s as :"%newvar) 
-#    expr = spec["expression"]
-#    for v in xmod.data_vars :
-#        expr = re.sub(
-#            rf"\b{re.escape(v)}\b",
-#            f"xmod['{v}']",
-#            expr
-#        )
-#    # ... should be a beter way than repeat this twice... 
-#    for v in xmod.coords :
-#        expr = re.sub(
-#            rf"\b{re.escape(v)}\b",
-#            f"xmod['{v}']",
-#            expr
-#        )
-#    if verbose : print("    %s"%expr)
-#    xmod[newvar] = eval(expr)
-
-
 for newvar, spec in cfg.get("derived_variables", {}).items():
     namespace = {**dict(xmod.data_vars), **dict(xmod.coords), "np": np, "xr": xr,
                      "vmean": vmean, "vint": vint}
@@ -174,7 +153,7 @@ model_time_max = model_times.max()
 
 # This should contain the full list of validation variables
 #vars = ["oxy", "nox", "nh4", "po4", "sio", "chl", "temp", "sal", "talk",'ph','sec']
-vars = list(cfg["variables"].keys())
+vars = list(cfg["validation_variables"].keys())
 match_summary_rows = []
 
 for var in vars:
@@ -241,7 +220,7 @@ for var in vars:
     depths = xr.DataArray(dwork['depth'].to_numpy(), dims="points")
 
     # Get model specific coordinate variable names
-    vcfg = cfg["variables"][var]
+    vcfg = cfg["validation_variables"][var]
     mvar = vcfg["model_name"]
     conversion = vcfg.get("conversion", 1.0)
     

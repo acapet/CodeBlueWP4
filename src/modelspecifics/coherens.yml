@@ -51,13 +51,13 @@ derived_variables:
 #  sec:
 #    expression: "  zeu / 3.5 "
 #  gz:
-#    expression: " exp(-2*zeu*parattcoef)"
+#    expression: " np.exp(-2*zeu*parattcoef)"
 #  chlsat_1:
 #    expression: " chl * gz "
 #  chlsat:
 #    expression: " vint(chlsat_1,0,zeu) / vint(gz, 0, zeu)  "
 
-variables:
+validation_variables:
   oxy: #[ml/l]
     model_name: o2
     conversion: 22.3914  # 1000/44.66
@@ -100,8 +100,93 @@ variables:
 
   sec: #[m]
     model_name: zeu
-    conversion: 0,285714286
+    conversion: 0.285714286
 
-  
-    
-  
+daily2D_variables:
+  D1:
+    expression: "zeu"
+    attrs:
+      long_name: "Euphotic depth"
+      standard_name: volume_attenuation_coefficient_of_downwelling_radiative_flux_in_sea_water
+      units: "m-1"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+      comment: "No PAR-specific CF name exists; the generic radiative-flux attenuation name is used."
+  D2:
+    expression: "vmean(chl, 0, zeu)"
+    attrs:
+      long_name: "Chlorophyll-a concentration"
+      standard_name: mass_concentration_of_chlorophyll_a_in_sea_water
+      units: "mg m-3"
+      depth_range: "0 to euphotic depth (optical depth)"
+      depth_operation: "mean"
+  D3:
+    expression: "vint_all(chl)"
+    attrs:
+      long_name: "Chlorophyll-a, depth-integrated"
+      # no CF standard name exists for depth-integrated chlorophyll
+      units: "mg m-2"
+      depth_range: "whole water column"
+      depth_operation: "integral"
+  D4:
+    expression: "1000 * vmean(no3 + nh4, 0, zeu)"
+    attrs:
+      long_name: "Dissolved inorganic nitrogen"
+      standard_name: mole_concentration_of_dissolved_inorganic_nitrogen_in_sea_water
+      units: "mmol m-3"
+      depth_range: "0 to euphotic depth (optical depth)"
+      depth_operation: "mean"
+  D5:
+    expression: "1000 * vmean(po4, 0, zeu)"
+    attrs:
+      long_name: "Dissolved inorganic phosphorus"
+      standard_name: mole_concentration_of_dissolved_inorganic_phosphorus_in_sea_water
+      units: "mmol m-3"
+      depth_range: "0 to euphotic depth (optical depth)"
+      depth_operation: "mean"
+  D6:
+    expression: "1000 * vmean(sio, 0, zeu)"
+    attrs:
+      long_name: "Dissolved silicate"
+      standard_name: mole_concentration_of_silicate_in_sea_water
+      units: "mmol m-3"
+      depth_range: "0 to euphotic depth (optical depth)"
+      depth_operation: "mean"
+  D7:
+    expression: "1000 * vmean_bot(o2, 10)"
+    attrs:
+      long_name: "Dissolved oxygen concentration near the seabed"
+      standard_name: mole_concentration_of_dissolved_molecular_oxygen_in_sea_water
+      units: "mmol m-3"
+      depth_range: "0-10 m above seabed"
+      depth_operation: "mean"
+#  D8:  mixed layer depth (needs its definition first; candidates in CF:
+#       ocean_mixed_layer_thickness, ..._defined_by_sigma_t, ..._defined_by_temperature), units "m"
+  D9:
+    expression: "vmean(temp, 0, 10)"
+    attrs:
+      long_name: "Near-surface temperature"
+      standard_name: sea_water_temperature
+      units: "degree_Celsius"
+      depth_range: "0-10 m below surface"
+      depth_operation: "mean"
+  D10:
+    expression: "vmean_bot(temp, 10)"
+    attrs:
+      long_name: "Near-bottom temperature"
+      standard_name: sea_water_temperature
+      units: "degree_Celsius"
+      depth_range: "0-10 m above seabed"
+      depth_operation: "mean"
+  D11:
+    expression: "vmean_bot(sal, 10)"
+    attrs:
+      long_name: "Near-bottom salinity"
+      standard_name: sea_water_practical_salinity
+      units: "1"
+      depth_range: "0-10 m above seabed"
+      depth_operation: "mean"
+
+global_attributes:
+  institution: "ECOMOD, Royal Belgian Institute of Natural Sciences (RBINS)"
+  references: " / "

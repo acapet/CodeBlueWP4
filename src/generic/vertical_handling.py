@@ -568,21 +568,64 @@ def _derived_variables(dataset: xr.Dataset, config: dict) -> xr.Dataset:
         result[new_name] = eval(expression, {"__builtins__": {}}, {"result": result})
     return result
 
-def layer_overlap(z_interface, vertical_dim, zmin, zmax):
+
+##########################
+
+#def layer_overlap(z_interface, vertical_dim, zmin, zmax):
+#    idim = f"{vertical_dim}_interface"
+#    top = z_interface.isel({idim: slice(0, -1)}).rename({idim: vertical_dim})
+#    bot = z_interface.isel({idim: slice(1, None)}).rename({idim: vertical_dim})
+#    return (np.minimum(bot, zmax) - np.maximum(top, zmin)).clip(min=0)
+
+#def vertical_mean(tracer, z_interface, vertical_dim, zmin, zmax):
+#    dz = layer_overlap(z_interface, vertical_dim, zmin, zmax)
+#    w = dz.where(tracer.notnull())
+#    return (tracer * w).sum(vertical_dim) / w.sum(vertical_dim)
+
+#def vertical_integral(tracer, z_interface, vertical_dim, zmin, zmax):
+#    dz = layer_overlap(z_interface, vertical_dim, zmin, zmax)
+#    return (tracer * dz).sum(vertical_dim, skipna=True)
+
+########################################
+
+def _layer_geometry(tracer, z_center, z_interface, vertical_dim):
     idim = f"{vertical_dim}_interface"
-    top = z_interface.isel({idim: slice(0, -1)}).rename({idim: vertical_dim})
-    bot = z_interface.isel({idim: slice(1, None)}).rename({idim: vertical_dim})
+    if vertical_dim in z_center.coords:
+        labels = z_center[vertical_dim].values
+    else:
+        labels = np.arange(z_center.sizes[vertical_dim])
+    if vertical_dim in tracer.coords:
+        tracer = tracer.sel({vertical_dim: labels})   # same subset and order as the geometry
+    elif tracer.sizes[vertical_dim] != len(labels):
+        raise ValueError("Tracer and vertical geometry have different numbers of levels")
+
+    def layer(edge):
+        edge = edge.drop_vars(idim, errors="ignore").rename({idim: vertical_dim})
+        return edge.assign_coords({vertical_dim: labels})
+
+    top = layer(z_interface.isel({idim: slice(0, -1)}))
+    bot = layer(z_interface.isel({idim: slice(1, None)}))
+    return tracer, top, bot
+
+
+def layer_overlap(top, bot, zmin, zmax):
     return (np.minimum(bot, zmax) - np.maximum(top, zmin)).clip(min=0)
 
-def vertical_mean(tracer, z_interface, vertical_dim, zmin, zmax):
-    dz = layer_overlap(z_interface, vertical_dim, zmin, zmax)
-    w = dz.where(tracer.notnull())
+
+def vertical_mean(tracer, z_center, z_interface, vertical_dim, zmin, zmax):
+    tracer, top, bot = _layer_geometry(tracer, z_center, z_interface, vertical_dim)
+    w = layer_overlap(top, bot, zmin, zmax).where(tracer.notnull())
     return (tracer * w).sum(vertical_dim) / w.sum(vertical_dim)
 
-def vertical_integral(tracer, z_interface, vertical_dim, zmin, zmax):
-    dz = layer_overlap(z_interface, vertical_dim, zmin, zmax)
-    return (tracer * dz).sum(vertical_dim, skipna=True)
 
+def vertical_integral(tracer, z_center, z_interface, vertical_dim, zmin, zmax):
+    tracer, top, bot = _layer_geometry(tracer, z_center, z_interface, vertical_dim)
+    return (tracer * layer_overlap(top, bot, zmin, zmax)).sum(vertical_dim)
+
+######################################
+
+
+    
 def _sample_indexers(dataset: xr.Dataset, vertical_dim: str) -> dict[str, list[int]]:
     indexers = {}
     for dim, size in dataset.sizes.items():
