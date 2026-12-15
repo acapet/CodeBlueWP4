@@ -25,15 +25,21 @@ import yaml
 import argparse
 import re
 
-from vertical_handling import (
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  
+
+from generic.vertical_handling import (
     interpolate_to_observation_depths,
     mask_vertical_inputs,
     observation_match_diagnostics,
     prepare_vertical_coordinates,
     vertical_input_names,
+    vertical_mean,
+    vertical_integral
 )
 
-from irregular_grid_handling import interpolate_irregular
+from generic.irregular_grid_handling import interpolate_irregular
 
 
 def _utc_naive_datetime(values):
@@ -48,7 +54,20 @@ def _utc_naive_datetime(values):
         return converted.dt.tz_localize(None)
     return converted.tz_localize(None)
 
+def get_geometry():
+    if not geometry:
+        masked = mask_vertical_inputs(xmod, vertical_cfg)
+        zc, zi, bottom, wet = prepare_vertical_coordinates(masked, vertical_cfg, lev_dim)
+        geometry.update(z_center=zc, z_interface=zi, bottom=bottom, wet=wet)
+    return geometry
+        
+def vmean(var, zmin, zmax):
+    g = get_geometry()
+    return vertical_mean(var, g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
 
+def vint(var, zmin, zmax):
+    g = get_geometry()
+    return vertical_integral(var, g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
 
 # Deal with arguments
 parser = argparse.ArgumentParser(
@@ -80,6 +99,28 @@ with open("../modelspecifics/%s.yml"%modelid) as f:
 
 # grid type (default value = True):
 is_regular = cfg['grid'].get('regular', True)
+
+# Acquire coordinate dimension names 
+time_dim = cfg["coordinates"]["time"]
+lat_dim = cfg["coordinates"]["lat"]
+lon_dim = cfg["coordinates"]["lon"]
+lev_dim = cfg["coordinates"]["vertical"]
+
+# Vertical configuration
+vertical_cfg = cfg.get(
+    "vertical_coordinate",
+    {
+        "method": "existing_z",
+        "z_variable": "z",
+        "positive": "down",
+        "reference": "instantaneous_surface",
+        "observation_reference": "instantaneous_surface",
+        "outside_column": "missing",
+    },
+)
+
+geometry = {}          # filled on first use
+
 # Loading Model data    
 modelfile = cfg["files"]["pattern"].format(year=modyear)
 xmod = xr.open_dataset(modelfile)
@@ -87,33 +128,33 @@ xmod = xr.open_dataset(modelfile)
 if verbose: print("Read model file") 
 
 # Compute composite variables ###
+#for newvar, spec in cfg.get("derived_variables", {}).items():
+#    if verbose : print("  Computing %s as :"%newvar) 
+#    expr = spec["expression"]
+#    for v in xmod.data_vars :
+#        expr = re.sub(
+#            rf"\b{re.escape(v)}\b",
+#            f"xmod['{v}']",
+#            expr
+#        )
+#    # ... should be a beter way than repeat this twice... 
+#    for v in xmod.coords :
+#        expr = re.sub(
+#            rf"\b{re.escape(v)}\b",
+#            f"xmod['{v}']",
+#            expr
+#        )
+#    if verbose : print("    %s"%expr)
+#    xmod[newvar] = eval(expr)
+
+
 for newvar, spec in cfg.get("derived_variables", {}).items():
-    if verbose : print("  Computing %s as :"%newvar) 
-    expr = spec["expression"]
-    for v in xmod.data_vars :
-        expr = re.sub(
-            rf"\b{re.escape(v)}\b",
-            f"xmod['{v}']",
-            expr
-        )
-    # ... should be a beter way than repeat this twice... 
-    for v in xmod.coords :
-        expr = re.sub(
-            rf"\b{re.escape(v)}\b",
-            f"xmod['{v}']",
-            expr
-        )
-    if verbose : print("    %s"%expr)
-    xmod[newvar] = eval(expr)
+    namespace = {**dict(xmod.data_vars), **dict(xmod.coords), "np": np, "xr": xr,
+                     "vmean": vmean, "vint": vint}
+    if verbose: print(f"  Computing {newvar} as: {spec['expression']}")
+    xmod[newvar] = eval(spec["expression"], {"__builtins__": {}}, namespace)
                         
 if verbose: print("Added variables") 
-
-# Acquire coordinate dimension names 
-time_dim = cfg["coordinates"]["time"]
-lat_dim = cfg["coordinates"]["lat"]
-lon_dim = cfg["coordinates"]["lon"]
-lev_dim = cfg["coordinates"]["vertical"]
-#dep_dim = cfg["coordinates"]["dep"]
 
 # Get model extent
 model_lon_min = float(xmod[lon_dim].min())
@@ -132,8 +173,6 @@ model_time_min = model_times.min()
 model_time_max = model_times.max()
 
 # This should contain the full list of validation variables
-#TODO: interface with validation.csv .. if needed
-
 #vars = ["oxy", "nox", "nh4", "po4", "sio", "chl", "temp", "sal", "talk",'ph','sec']
 vars = list(cfg["variables"].keys())
 match_summary_rows = []
@@ -205,7 +244,7 @@ for var in vars:
     vcfg = cfg["variables"][var]
     mvar = vcfg["model_name"]
     conversion = vcfg.get("conversion", 1.0)
-
+    
     # The legacy behavior is preserved when this block is absent.
     vertical_cfg = cfg.get(
         "vertical_coordinate",
@@ -274,34 +313,38 @@ for var in vars:
                     )
 
 
-        z_center, z_interface, model_bottom_depth, wet_profile = (
-            prepare_vertical_coordinates(tmp, vertical_cfg, lev_dim)
-        )
-        result = interpolate_to_observation_depths(
-            tmp[mvar],
-            depths,
-            z_center,
-            model_bottom_depth,
-            wet_profile,
-            lev_dim,
-            vertical_cfg,
-        )
-        diagnostics = observation_match_diagnostics(
-            tmp[mvar],
-            depths,
-            z_center,
-            model_bottom_depth,
-            wet_profile,
-            lev_dim,
-            vertical_cfg,
-            result,
-        )
+        if lev_dim in tmp[mvar].dims:
+            z_center, z_interface, model_bottom_depth, wet_profile = (
+                prepare_vertical_coordinates(tmp, vertical_cfg, lev_dim)
+            )
+            
+            result = interpolate_to_observation_depths(
+                tmp[mvar],
+                depths,
+                z_center,
+                model_bottom_depth,
+                wet_profile,
+                lev_dim,
+                vertical_cfg,
+            )
+            diagnostics = observation_match_diagnostics(
+                tmp[mvar],
+                depths,
+                z_center,
+                model_bottom_depth,
+                wet_profile,
+                lev_dim,
+                vertical_cfg,
+                result,
+            )
+    
+            # Compute the model result and its diagnostic masks in the same graph.
+            computed = diagnostics.assign(mod=result).compute()
+            values = computed["mod"].values
+        else:
+            values = tmp[mvar].compute().values
 
-        # Compute the model result and its diagnostic masks in the same graph.
-        computed = diagnostics.assign(mod=result).compute()
-
-        dflt.loc[dwork.index, "mod"] = computed["mod"].values
-
+        dflt.loc[dwork.index, "mod"] = values
 
     if write_match_diagnostics:
         audit = dyear.copy()

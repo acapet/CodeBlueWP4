@@ -568,6 +568,20 @@ def _derived_variables(dataset: xr.Dataset, config: dict) -> xr.Dataset:
         result[new_name] = eval(expression, {"__builtins__": {}}, {"result": result})
     return result
 
+def layer_overlap(z_interface, vertical_dim, zmin, zmax):
+    idim = f"{vertical_dim}_interface"
+    top = z_interface.isel({idim: slice(0, -1)}).rename({idim: vertical_dim})
+    bot = z_interface.isel({idim: slice(1, None)}).rename({idim: vertical_dim})
+    return (np.minimum(bot, zmax) - np.maximum(top, zmin)).clip(min=0)
+
+def vertical_mean(tracer, z_interface, vertical_dim, zmin, zmax):
+    dz = layer_overlap(z_interface, vertical_dim, zmin, zmax)
+    w = dz.where(tracer.notnull())
+    return (tracer * w).sum(vertical_dim) / w.sum(vertical_dim)
+
+def vertical_integral(tracer, z_interface, vertical_dim, zmin, zmax):
+    dz = layer_overlap(z_interface, vertical_dim, zmin, zmax)
+    return (tracer * dz).sum(vertical_dim, skipna=True)
 
 def _sample_indexers(dataset: xr.Dataset, vertical_dim: str) -> dict[str, list[int]]:
     indexers = {}

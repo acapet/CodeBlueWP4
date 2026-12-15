@@ -26,8 +26,11 @@ import re
 import os
 import time as _time
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  
 
-from vertical_handling import (
+from generic.vertical_handling import (
     interpolate_to_observation_depths,
     mask_vertical_inputs,
     observation_match_diagnostics,
