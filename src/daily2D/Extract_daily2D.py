@@ -173,6 +173,14 @@ layers = cfg.get("daily2D_variables", {})
 if not layers:
     raise SystemExit(f"No daily2D_variables defined for {modelid}")
 
+
+DEFAULT_ATTRS = {
+    "time_range": "daily",
+    "time_operation": "mean",
+    "cell_methods": "time: mean",     # valid if the model file already holds daily means
+}
+
+
 # Namespace built AFTER the derived variables, so they are available to the layers
 namespace = {**dict(xmod.data_vars), **dict(xmod.coords), "np": np, "xr": xr,
              "vmean": vmean, "vint": vint, "vmean_bot": vmean_bot, "vint_all": vint_all, "vmean_all": vmean_all}
@@ -185,9 +193,14 @@ for name, spec in layers.items():
         raise ValueError(f"Layer {name!r} still has dimension {lev_dim!r}; "
                          "reduce it with vmean/vint")
     da = da.astype("float32").rename(name)
-    da.attrs = {"expression": spec["expression"],
-                **{k: spec[k] for k in ("units", "long_name") if k in spec}}
+
+    attrs = {**DEFAULT_ATTRS, **spec.get("attrs", {}),
+             "expression": " ".join(spec["expression"].split())}   # strip stray spaces
+    if "units" not in attrs:
+        print(f"WARNING: layer {name} has no units")
+    da.attrs = attrs
     out[name] = da
+        
     namespace[name] = da            # later layers may use earlier ones
 
 ds_out = xr.Dataset(out)
@@ -196,7 +209,9 @@ ds_out.attrs = {
     "title": f"{cfg['model']['name']} 2D layers",
     "source_file": modelfile,
     "year": modyear,
-    "created": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    "history": f"{datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')} "
+               f"created by extraction script (model {modelid})",
+    **cfg.get("global_attributes", {}),
 }
 
 encoding = {v: {"zlib": True, "complevel": 4, "dtype": "float32",
@@ -204,6 +219,5 @@ encoding = {v: {"zlib": True, "complevel": 4, "dtype": "float32",
 
 outfile = Path(cfg["files"]["outdir"]).expanduser() / f"{modelid}_2D_{modyear}.nc"
 if verbose: print(f"Writing {outfile}")
-with ProgressBar():
-    ds_out.to_netcdf(outfile, unlimited_dims=[time_dim], encoding=encoding)
+ds_out.to_netcdf(outfile, unlimited_dims=[time_dim], encoding=encoding)
 
