@@ -21,118 +21,47 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 import datetime
-import yaml
-import argparse
-import re
-
 import sys
+import datetime
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from generic.common import base_parser, load_model, open_model, write_netcdf
+from generic.derived import VerticalOps, evaluate, evaluate_layers
+from generic.common import utc_naive_datetime as _utc_naive_datetime
 
 from generic.vertical_handling import (
     interpolate_to_observation_depths,
     mask_vertical_inputs,
     observation_match_diagnostics,
     prepare_vertical_coordinates,
-    vertical_input_names,
-    vertical_mean,
-    vertical_integral
+    vertical_input_names
 )
 
-from generic.irregular_grid_handling import interpolate_irregular
+DEFAULT_ATTRS = {
+    "time_range": "daily",
+    "time_operation": "mean",
+    "cell_methods": "time: mean",   # valid if the model file already holds daily means
+}
 
-
-def _utc_naive_datetime(values):
-    """Normalize timestamps to UTC-naive values for model-time matching.
-
-    The original observation column is retained in output tables.  This helper
-    is used only for year selection, time-range diagnostics, and xarray
-    interpolation against timezone-naive NetCDF coordinates.
-    """
-    converted = pd.to_datetime(values, errors="coerce", utc=True)
-    if isinstance(converted, pd.Series):
-        return converted.dt.tz_localize(None)
-    return converted.tz_localize(None)
-
-def get_geometry():
-    if not geometry:
-        masked = mask_vertical_inputs(xmod, vertical_cfg)
-        zc, zi, bottom, wet = prepare_vertical_coordinates(masked, vertical_cfg, lev_dim)
-        geometry.update(z_center=zc, z_interface=zi, bottom=bottom, wet=wet)
-    return geometry
-        
-def vmean(var, zmin, zmax):
-    g = get_geometry()
-    return vertical_mean(var, g["z_center"], g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
-
-def vint(var, zmin, zmax):
-    g = get_geometry()
-    return vertical_integral(var, g["z_center"], g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
-
-# Deal with arguments
-parser = argparse.ArgumentParser(
-    description="Extract model values at ICES observation locations."
-)
-
-parser.add_argument("modelid", type=str,
-    help="Model configuration name (without .yml extension)")
-
-parser.add_argument("modyear", type=int,
-    help="Simulation year to process")
-
-parser.add_argument("-v", "--verbose",action="store_true",
-    help="Enable verbose output")
-
-parser.add_argument("--match-diagnostics", action="store_true",
+args = base_parser("Extract daily 2D layers from model output.")
+args.add_argument("--match-diagnostics", action="store_true",
     help=("Write MATCH_STATUS sidecars and a summary without changing the "
           "VALID parquet schema or filling missing model values"))
-
-args = parser.parse_args()
-modelid = args.modelid
-modyear = args.modyear
-verbose = args.verbose
+args = args.parse_args()
+modelid, modyear, verbose = args.modelid, args.modyear, args.verbose
 write_match_diagnostics = args.match_diagnostics
 
-# Load model configuration 
-with open("../modelspecifics/%s.yml"%modelid) as f:
-    cfg = yaml.safe_load(f)
+m = load_model(modelid)
+cfg = m.cfg
+time_dim, lat_dim, lon_dim, lev_dim = m.time, m.lat, m.lon, m.lev
+vertical_cfg, is_regular = m.vertical, m.regular
 
-# grid type (default value = True):
-is_regular = cfg['grid'].get('regular', True)
-
-# Acquire coordinate dimension names 
-time_dim = cfg["coordinates"]["time"]
-lat_dim = cfg["coordinates"]["lat"]
-lon_dim = cfg["coordinates"]["lon"]
-lev_dim = cfg["coordinates"]["vertical"]
-
-# Vertical configuration
-vertical_cfg = cfg.get(
-    "vertical_coordinate",
-    {
-        "method": "existing_z",
-        "z_variable": "z",
-        "positive": "down",
-        "reference": "instantaneous_surface",
-        "observation_reference": "instantaneous_surface",
-        "outside_column": "missing",
-    },
-)
-
-geometry = {}          # filled on first use
-
-# Loading Model data    
-modelfile = cfg["files"]["pattern"].format(year=modyear)
-xmod = xr.open_dataset(modelfile)
-
+xmod, modelfile = open_model(cfg, modyear, chunks={time_dim: 50, lev_dim: -1})
 if verbose: print("Read model file") 
 
-for newvar, spec in cfg.get("derived_variables", {}).items():
-    namespace = {**dict(xmod.data_vars), **dict(xmod.coords), "np": np, "xr": xr,
-                     "vmean": vmean, "vint": vint}
-    if verbose: print(f"  Computing {newvar} as: {spec['expression']}")
-    xmod[newvar] = eval(spec["expression"], {"__builtins__": {}}, namespace)
-                        
+ops = VerticalOps(xmod, vertical_cfg, lev_dim)
+evaluate(xmod, cfg.get("derived_variables", {}), ops, verbose)
 if verbose: print("Added variables") 
 
 # Get model extent
@@ -151,8 +80,6 @@ if len(model_times) == 0:
 model_time_min = model_times.min()
 model_time_max = model_times.max()
 
-# This should contain the full list of validation variables
-#vars = ["oxy", "nox", "nh4", "po4", "sio", "chl", "temp", "sal", "talk",'ph','sec']
 vars = list(cfg["validation_variables"].keys())
 match_summary_rows = []
 
@@ -224,18 +151,6 @@ for var in vars:
     mvar = vcfg["model_name"]
     conversion = vcfg.get("conversion", 1.0)
     
-    # The legacy behavior is preserved when this block is absent.
-    vertical_cfg = cfg.get(
-        "vertical_coordinate",
-        {
-            "method": "existing_z",
-            "z_variable": "z",
-            "positive": "down",
-            "reference": "instantaneous_surface",
-            "observation_reference": "instantaneous_surface",
-            "outside_column": "missing",
-        },
-    )
     vertical_variables = vertical_input_names(vertical_cfg)
     required_variables = list(dict.fromkeys([mvar] + vertical_variables))
     missing_variables = [

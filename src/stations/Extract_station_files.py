@@ -20,97 +20,47 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 import datetime
-import yaml
-import argparse
-import re
-import os
-import time as _time
-
 import sys
+import datetime
+import time as _time
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from generic.common import base_parser, load_model, open_model, write_netcdf
+from generic.derived import VerticalOps, evaluate, evaluate_layers
+from generic.common import utc_naive_datetime as _utc_naive_datetime
+from generic.irregular_grid_handling import interpolate_irregular
 
 from generic.vertical_handling import (
     interpolate_to_observation_depths,
     mask_vertical_inputs,
     observation_match_diagnostics,
     prepare_vertical_coordinates,
-    vertical_input_names,
-    vertical_mean,
-    vertical_integral,
+    vertical_input_names
 )
 
-from generic.irregular_grid_handling import interpolate_irregular
+DEFAULT_ATTRS = {
+    "time_range": "daily",
+    "time_operation": "mean",
+    "cell_methods": "time: mean",   # valid if the model file already holds daily means
+}
 
-def _utc_naive_datetime(values):
-    """Normalize timestamps to UTC-naive values for model-time matching.
+args = base_parser("Extract station vertical profiles from model output.", scenario=True).parse_args()
+modelid, modyear, verbose, scenario = args.modelid, args.modyear, args.verbose, args.scenario
 
-    The original observation column is retained in output tables.  This helper
-    is used only for year selection, time-range diagnostics, and xarray
-    interpolation against timezone-naive NetCDF coordinates.
-    """
-    converted = pd.to_datetime(values, errors="coerce", utc=True)
-    if isinstance(converted, pd.Series):
-        return converted.dt.tz_localize(None)
-    return converted.tz_localize(None)
+m = load_model(modelid)
+cfg = m.cfg
+time_dim, lat_dim, lon_dim, lev_dim = m.time, m.lat, m.lon, m.lev
+vertical_cfg, is_regular = m.vertical, m.regular
 
-# Deal with arguments
-parser = argparse.ArgumentParser(
-    description="Extract model vertical profiles at predefined station locations."
-)
+xmod, modelfile = open_model(cfg, modyear, scenario)
+if verbose: print("Read model file") 
 
-parser.add_argument("modelid", type=str,
-    help="Model configuration name (without .yml extension)")
-
-parser.add_argument("modyear", type=int,
-    help="Simulation year to process")
-
-parser.add_argument("scenario", type=str,
-    help="Scenario name")
-
-parser.add_argument("-v", "--verbose",action="store_true",
-    help="Enable verbose output")
-
-args     = parser.parse_args()
-modelid  = args.modelid
-modyear  = args.modyear
-scenario = args.scenario
-verbose  = args.verbose
+ops = VerticalOps(xmod, vertical_cfg, lev_dim)
+evaluate(xmod, cfg.get("derived_variables", {}), ops, verbose)
+if verbose: print("Added variables") 
 
 MAX_STATION_DISTANCE_KM = 5
-
-def get_geometry():
-    if not geometry:
-        masked = mask_vertical_inputs(xsta, vertical_cfg)     # was xmod
-        zc, zi, bottom, wet = prepare_vertical_coordinates(masked, vertical_cfg, lev_dim)
-        geometry.update(z_center=zc, z_interface=zi, bottom=bottom, wet=wet)
-    return geometry
-        
-def vmean(var, zmin, zmax):
-    g = get_geometry()
-    return vertical_mean(var, g["z_center"], g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
-
-def vint(var, zmin, zmax):
-    g = get_geometry()
-    return vertical_integral(var, g["z_center"], g["z_interface"], lev_dim, zmin, zmax).where(g["wet"])
-
-def vmean_bot(var, height):
-    """Mean over the lowest `height` metres of the water column."""
-    g = get_geometry()
-    zb = g["bottom"]
-    return vertical_mean(var, g["z_center"], g["z_interface"], lev_dim,
-                         zb - height, zb).where(g["wet"])
-
-def vint_all(var):
-    g = get_geometry()
-    return vertical_integral(var, g["z_center"], g["z_interface"], lev_dim,
-                             0, g["bottom"]).where(g["wet"])
-
-def vmean_all(var):
-    g = get_geometry()
-    return vertical_mean(var, g["z_center"], g["z_interface"], lev_dim,
-                         0, g["bottom"]).where(g["wet"])
-
 
 def nearest_grid_point(lon, lat, station_lon, station_lat):
     """
@@ -170,34 +120,6 @@ def distance_km(lon1, lat1, lon2, lat2):
     return 2 * R * np.arcsin(np.sqrt(a))
 
 
-# Load model configuration 
-with open("../modelspecifics/%s.yml"%modelid) as f:
-    cfg = yaml.safe_load(f)
-
-# Loading model output    
-modelfile = cfg["files"]["pattern"].format(year=modyear,scenario=scenario)
-xmod = xr.open_dataset(modelfile)
-
-if verbose: print("Read model file") 
-
-# Acquire coordinate dimension names 
-time_dim = cfg["coordinates"]["time"]
-lat_dim = cfg["coordinates"]["lat"]
-lon_dim = cfg["coordinates"]["lon"]
-lev_dim = cfg["coordinates"]["vertical"]
-
-# Vertical configuration
-vertical_cfg = cfg.get(
-    "vertical_coordinate",
-    {
-        "method": "existing_z",
-        "z_variable": "z",
-        "positive": "down",
-        "reference": "instantaneous_surface",
-        "observation_reference": "instantaneous_surface",
-        "outside_column": "missing",
-    },
-)
 
 geometry = {}          # filled on first use
 
@@ -349,28 +271,11 @@ xsta.attrs.update(xmod.attrs)
 
 if verbose: print("Extraction done, %.0f s" % (_time.time() - t_ref))
 
-for newvar, spec in cfg.get("derived_variables", {}).items():
-    namespace = {**dict(xsta.data_vars), **dict(xsta.coords), "np": np, "xr": xr,
-             "vmean": vmean, "vint": vint, "vmean_bot": vmean_bot,
-             "vint_all": vint_all, "vmean_all": vmean_all}
-    if verbose: print(f"  Computing {newvar} as: {spec['expression']}")
-    xsta[newvar] = eval(spec["expression"], {"__builtins__": {}}, namespace)
-
-#namespace = {name: xsta[name] for name in xsta.variables}
-#for newvar, spec in cfg.get("derived_variables", {}).items():
-#    if verbose:
-#        print(f"  Computing {newvar} as:")
-#    expr = spec["expression"]
-#    if verbose:
-#        print(f"    {expr}")
-#    xsta[newvar] = eval(expr, {"__builtins__": {}}, namespace)
-#    # make newly derived variable available to subsequent expressions
-#    namespace[newvar] = xsta[newvar]
-
+ops = VerticalOps(xsta, vertical_cfg, lev_dim)
+evaluate(xsta, cfg.get("derived_variables", {}), ops, verbose)
 
 # Prepare output directory
 outdir = cfg["files"]["outdir"]
-os.makedirs(outdir, exist_ok=True)
 
 # Output filename
 ofname = (
@@ -383,7 +288,7 @@ ofname = (
 if verbose:
     print("Saving:", ofname)
 
-xsta.to_netcdf(ofname)
+write_netcdf(xsta, ofname, time_dim)
 
 if verbose:
     print("Done")
