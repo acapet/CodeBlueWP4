@@ -51,13 +51,13 @@ derived_variables:
 #  sec:
 #    expression: "  zeu / 3.5 "
 #  gz:
-#    expression: " exp(-2*zeu*parattcoef)"
+#    expression: " np.exp(-2*zeu*parattcoef)"
 #  chlsat_1:
 #    expression: " chl * gz "
 #  chlsat:
 #    expression: " vint(chlsat_1,0,zeu) / vint(gz, 0, zeu)  "
 
-variables:
+validation_variables:
   oxy: #[ml/l]
     model_name: o2
     conversion: 22.3914  # 1000/44.66
@@ -100,8 +100,25 @@ variables:
 
   sec: #[m]
     model_name: zeu
-    conversion: 0,285714286
+    conversion: 0.285714286
 
-  
+daily2D_variables:
+  D2:
+    expression: " vmean ( chl , 0 , zeu ) "
+  D3:
+    expression: " vint_all(chl)"
+  D4:
+    expression: " 1000 * vmean( no3 + nh4 ,0 ,zeu)"
+  D5:
+    expression: " 1000 * vmean( po4       ,0 ,zeu)"
+  D6:
+    expression: " 1000 * vmean( sio       ,0 ,zeu)"
+  D7:
+    expression: " 1000 * vmean_bot( o2 ,10)"
+  D9:
+    expression: " vmean( temp , 0, 10)"
+  D10:
+    expression: " vmean_bot( temp ,10)"
+  D11:
+    expression: " vmean_bot( sal ,10)"
     
-  
