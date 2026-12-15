@@ -48,8 +48,8 @@ derived_variables:
     expression: "vmean(parattcoef,0,10)"
   zeu:
     expression: "1 / kpar10"
-  sec:
-    expression: " (1/3.5) * zeu "
+#  sec:
+#    expression: "  zeu / 3.5 "
 #  gz:
 #    expression: " exp(-2*zeu*parattcoef)"
 #  chlsat_1:
@@ -99,8 +99,8 @@ variables:
     conversion: 1
 
   sec: #[m]
-    model_name: sec
-    conversion: 1
+    model_name: zeu
+    conversion: 0,285714286
 
   
     

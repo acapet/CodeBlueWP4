@@ -25,7 +25,11 @@ import yaml
 import argparse
 import re
 
-from vertical_handling import (
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  
+
+from generic.vertical_handling import (
     interpolate_to_observation_depths,
     mask_vertical_inputs,
     observation_match_diagnostics,
@@ -35,7 +39,7 @@ from vertical_handling import (
     vertical_integral
 )
 
-from irregular_grid_handling import interpolate_irregular
+from generic.irregular_grid_handling import interpolate_irregular
 
 
 def _utc_naive_datetime(values):
